@@ -1,0 +1,31 @@
+const mongoose = require("mongoose");
+
+// Progreso del usuario en el camino de un día concreto. Una fila por
+// (usuario, día). Es la fuente de verdad para la racha.
+const progressSchema = mongoose.Schema(
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    day: { type: String, required: true, index: true }, // YYYY-MM-DD
+
+    stations: {
+      oracion: { type: Boolean, default: false },
+      reflexion: { type: Boolean, default: false },
+      practica: { type: Boolean, default: false },
+      tarea: { type: Boolean, default: false },
+      recordatorio: { type: Boolean, default: false },
+    },
+
+    // Texto que el usuario escribe en la estación "Tarea del día".
+    taskText: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+
+progressSchema.index({ user: 1, day: 1 }, { unique: true });
+
+module.exports = mongoose.model("Progress", progressSchema);

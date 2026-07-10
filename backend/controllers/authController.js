@@ -1,0 +1,149 @@
+const jwt = require("jsonwebtoken");
+const asyncHandler = require("express-async-handler");
+const User = require("../model/userModel");
+const { sendLoginCode, DRIVER } = require("../services/mailer");
+const {
+  generateCode,
+  hashCode,
+  isExpired,
+  CODE_TTL_MS,
+  MAX_ATTEMPTS,
+} = require("../services/otp");
+
+const generateToken = (id) =>
+  jwt.sign({ id }, process.env.JWT_SECRET_NODE, { expiresIn: "60d" });
+
+// Forma pública del usuario (sin secretos).
+const publicUser = (u, token) => ({
+  _id: u._id,
+  firstName: u.firstName,
+  lastName: u.lastName,
+  email: u.email,
+  locale: u.locale,
+  onboarding: u.onboarding,
+  streak: u.streak,
+  ...(token ? { token } : {}),
+});
+
+function isValidEmail(email) {
+  return email && email.includes("@") && email.includes(".");
+}
+
+// @desc  Pedir un código de acceso al email. Crea el usuario si no existe.
+// @route POST /api/auth/request-code
+// @access Public
+const requestCode = asyncHandler(async (req, res) => {
+  const email = (req.body.email || "").toLowerCase().trim();
+  const firstName = (req.body.firstName || "").trim();
+  const locale = req.body.locale === "en" ? "en" : "es";
+
+  if (!isValidEmail(email)) {
+    res.status(400);
+    throw new Error("Introduce un correo válido.");
+  }
+
+  let user = await User.findOne({ email });
+  if (!user) {
+    user = await User.create({
+      email,
+      firstName: firstName || email.split("@")[0],
+      locale,
+    });
+  }
+
+  const code = generateCode();
+  user.loginCode = {
+    hash: hashCode(code),
+    expiresAt: new Date(Date.now() + CODE_TTL_MS),
+    attempts: 0,
+  };
+  await user.save();
+
+  await sendLoginCode(email, code, locale);
+
+  const payload = {
+    ok: true,
+    email,
+    isNew: !user.onboarding?.completed,
+    message: "Te enviamos un código a tu correo.",
+  };
+  // En desarrollo con driver stub, devolvemos el código para probar sin email.
+  if (DRIVER === "stub" && process.env.NODE_ENV !== "production") {
+    payload.devCode = code;
+  }
+  res.status(200).json(payload);
+});
+
+// @desc  Verificar el código y entregar el token.
+// @route POST /api/auth/verify-code
+// @access Public
+const verifyCode = asyncHandler(async (req, res) => {
+  const email = (req.body.email || "").toLowerCase().trim();
+  const code = (req.body.code || "").trim();
+
+  if (!isValidEmail(email) || !code) {
+    res.status(400);
+    throw new Error("Faltan datos.");
+  }
+
+  const user = await User.findOne({ email });
+  if (!user || !user.loginCode?.hash) {
+    res.status(400);
+    throw new Error("Solicita un código primero.");
+  }
+
+  if (isExpired(user.loginCode.expiresAt)) {
+    res.status(400);
+    throw new Error("El código caducó. Pide uno nuevo.");
+  }
+
+  if (user.loginCode.attempts >= MAX_ATTEMPTS) {
+    res.status(429);
+    throw new Error("Demasiados intentos. Pide un código nuevo.");
+  }
+
+  if (hashCode(code) !== user.loginCode.hash) {
+    user.loginCode.attempts += 1;
+    await user.save();
+    res.status(400);
+    throw new Error("Código incorrecto.");
+  }
+
+  // Éxito: invalidar el código.
+  user.loginCode = { hash: undefined, expiresAt: undefined, attempts: 0 };
+  await user.save();
+
+  res.status(200).json(publicUser(user, generateToken(user._id)));
+});
+
+// @desc  Usuario actual.
+// @route GET /api/auth/me
+// @access Private
+const getMe = asyncHandler(async (req, res) => {
+  res.status(200).json(publicUser(req.user));
+});
+
+// @desc  Actualizar perfil / onboarding (nombre, idioma, preferencias).
+// @route PUT /api/auth/me
+// @access Private
+const updateMe = asyncHandler(async (req, res) => {
+  const user = req.user;
+  const { firstName, locale, onboarding } = req.body;
+
+  if (typeof firstName === "string" && firstName.trim())
+    user.firstName = firstName.trim();
+  if (locale === "es" || locale === "en") user.locale = locale;
+  if (onboarding && typeof onboarding === "object") {
+    user.onboarding = {
+      completed:
+        onboarding.completed ?? user.onboarding?.completed ?? false,
+      entregar: onboarding.entregar ?? user.onboarding?.entregar ?? [],
+      reminderTime:
+        onboarding.reminderTime ?? user.onboarding?.reminderTime ?? "6:30",
+    };
+  }
+  await user.save();
+  res.status(200).json(publicUser(user));
+});
+
+module.exports = { requestCode, verifyCode, getMe, updateMe };
