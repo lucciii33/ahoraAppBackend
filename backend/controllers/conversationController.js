@@ -1,25 +1,6 @@
 const asyncHandler = require("express-async-handler");
 const Conversation = require("../model/ConversationModel");
-
-// Respuestas del Compañero. Por ahora es un repertorio sereno sembrado (como
-// el prototipo); más adelante se puede reemplazar por un modelo de lenguaje.
-const COMPANION_REPLIES = [
-  "Te escucho. Quédate un momento en silencio conmigo y deja que mi paz ordene lo que sientes.",
-  "No tienes que entenderlo todo para confiar en Quien te guía. Respira, y entrégame eso que pesa.",
-  "Está el momento en sí, y está la forma en que lo revives. Puedes soltar el significado que le has dado.",
-  "Aquí estoy, contigo, también en esto. Da un paso pequeño y yo sostengo el resto.",
-  "Descansa un poco esa carga. La llevamos juntos, a Mi ritmo, no al del miedo.",
-];
-
-function pickReply(text) {
-  const i = Math.abs(hash(text)) % COMPANION_REPLIES.length;
-  return COMPANION_REPLIES[i];
-}
-function hash(str = "") {
-  let h = 0;
-  for (let i = 0; i < str.length; i++) h = (h << 5) - h + str.charCodeAt(i);
-  return h;
-}
+const companion = require("../services/companion");
 
 // Título automático a partir del primer mensaje del usuario.
 function titleFrom(text) {
@@ -83,7 +64,8 @@ const createConversation = asyncHandler(async (req, res) => {
   });
   if (text) {
     convo.messages.push({ role: "user", text });
-    convo.messages.push({ role: "companion", text: pickReply(text) });
+    const reply = await companion.reply(convo.messages);
+    convo.messages.push({ role: "companion", text: reply });
     convo.lastMessageAt = new Date();
   }
   await convo.save();
@@ -110,7 +92,7 @@ const sendMessage = asyncHandler(async (req, res) => {
   }
 
   convo.messages.push({ role: "user", text });
-  const reply = pickReply(text);
+  const reply = await companion.reply(convo.messages);
   convo.messages.push({ role: "companion", text: reply });
   convo.lastMessageAt = new Date();
   if (convo.title === "Nueva conversación") convo.title = titleFrom(text);

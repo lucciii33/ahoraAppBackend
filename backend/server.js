@@ -21,6 +21,13 @@ app.use(cors());
 
 app.get("/", (req, res) => res.status(200).send("AHORA API ok"));
 
+// Servidor MCP (3 tools: Biblia, psicología, budismo). Fuera de /api para que
+// no le aplique el rate limiter de la API. URL pública: <backend>/mcp
+const { mcpAuth, mcpHandler, mcpMethodNotAllowed } = require("./mcp/mcp");
+app.post("/mcp", mcpAuth, mcpHandler);
+app.get("/mcp", mcpMethodNotAllowed);
+app.delete("/mcp", mcpMethodNotAllowed);
+
 app.use("/api", apiLimiter);
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/devotionals", require("./routes/devotionalRoutes"));
