@@ -32,6 +32,9 @@ const dailyEntrySchema = mongoose.Schema(
       title: localized(),
       text: localized(), // cita para descansar
     },
+
+    // Oración de la noche (sección "🌙 NOCHE — Oraciones de la noche" del PDF).
+    nightPrayer: localized(),
   },
   { timestamps: true }
 );

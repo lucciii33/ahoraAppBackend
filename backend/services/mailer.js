@@ -32,11 +32,14 @@ async function sendLoginCode(email, code, locale = "es") {
           line: `Tu código es ${code}. Caduca en 10 minutos.`,
         };
 
+  // Siempre imprimimos el código en la consola del backend, sin importar el
+  // driver. Así el login se puede probar aunque el email no llegue.
+  console.log(
+    `\n📧  [AHORA] Código de acceso para ${email}: ${code}  (driver=${DRIVER})\n`
+      .yellow
+  );
+
   if (DRIVER === "stub") {
-    console.log(
-      `\n📧  [AHORA] Código de acceso para ${email}: ${code}  (driver=stub)\n`
-        .yellow
-    );
     return { driver: "stub" };
   }
 
