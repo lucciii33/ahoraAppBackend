@@ -26,10 +26,19 @@ const getToday = asyncHandler(async (req, res) => {
   const entry = await resolveEntry();
   const day = dayKey();
 
+  // Abrir la app ya marca el día en el tracker semanal. Solo recalculamos la
+  // racha la primera vez del día; las siguientes cargas no escriben nada.
   let progress = await Progress.findOne({ user: req.user._id, day });
+  let firstVisitToday = false;
   if (!progress) {
-    progress = await Progress.create({ user: req.user._id, day });
+    progress = await Progress.create({ user: req.user._id, day, visited: true });
+    firstVisitToday = true;
+  } else if (!progress.visited) {
+    progress.visited = true;
+    await progress.save();
+    firstVisitToday = true;
   }
+  if (firstVisitToday) await recomputeStreak(req.user);
 
   res.status(200).json({ day, entry, progress });
 });

@@ -64,7 +64,7 @@ const createConversation = asyncHandler(async (req, res) => {
   });
   if (text) {
     convo.messages.push({ role: "user", text });
-    const reply = await companion.reply(convo.messages);
+    const reply = await companion.reply(convo.messages, req.user);
     convo.messages.push({ role: "companion", text: reply });
     convo.lastMessageAt = new Date();
   }
@@ -92,7 +92,7 @@ const sendMessage = asyncHandler(async (req, res) => {
   }
 
   convo.messages.push({ role: "user", text });
-  const reply = await companion.reply(convo.messages);
+  const reply = await companion.reply(convo.messages, req.user);
   convo.messages.push({ role: "companion", text: reply });
   convo.lastMessageAt = new Date();
   if (convo.title === "Nueva conversación") convo.title = titleFrom(text);

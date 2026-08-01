@@ -20,6 +20,11 @@ const progressSchema = mongoose.Schema(
       recordatorio: { type: Boolean, default: false },
     },
 
+    // El usuario abrió la app este día. Cuenta para el tracker semanal aunque
+    // no complete ninguna estación. Va aparte de `stations` para no falsear los
+    // totales de oraciones y tareas.
+    visited: { type: Boolean, default: false },
+
     // Texto que el usuario escribe en la estación "Tarea del día".
     taskText: { type: String, default: "" },
   },

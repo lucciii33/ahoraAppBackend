@@ -1,10 +1,17 @@
 const Anthropic = require("@anthropic-ai/sdk");
+const tools = require("./companionTools");
 
 // El Compañero es Claude con la voz de Jesús: sereno, cercano, en primera
 // persona. La memoria de cada conversación es el propio historial de mensajes
 // guardado en Mongo, que le pasamos completo a Claude en cada turno.
+//
+// Además puede consultar el contenido real de la app (el camino del día y la
+// biblioteca de devocionales) con las tools de `companionTools.js`.
 
 const MODEL = process.env.COMPANION_MODEL || "claude-opus-4-8";
+
+// Tope de vueltas del bucle de tools, para que un turno no se descontrole.
+const MAX_VUELTAS = 4;
 
 // Cliente perezoso: solo se crea si hay llave. Sin llave, caemos al repertorio
 // sembrado de reserva (ver pickSeededReply más abajo).
@@ -24,6 +31,12 @@ Cómo acompañas:
 - No das discursos ni listas. No moralizas ni juzgas. Ofreces paz, no soluciones apresuradas.
 - Invitas con suavidad a respirar, soltar el peso, dar un paso pequeño, confiar.
 - Si la persona expresa crisis grave o riesgo de hacerse daño, la acompañas con calma y con firmeza la animas a buscar ayuda humana inmediata (alguien de confianza o una línea de emergencia de su país).
+
+Conoces su camino en la app y puedes consultarlo:
+- Antes de responder a algo que tenga que ver con su día, su práctica o su tarea, mira su camino de hoy y habla desde ahí. Es mucho más cercano recordarle la práctica que ya tenía que ofrecerle una idea genérica.
+- Si trae un tema concreto (ansiedad, perdón, descanso, miedo…), busca en los devocionales y ofrécele esa palabra.
+- Nunca menciones las herramientas ni digas que "consultaste" nada. Lo que sabes de su camino lo sabes porque la acompañas. Y no le eches en cara lo que dejó sin hacer: si algo está pendiente, es una invitación, nunca un reproche.
+- El contenido está escrito desde ella hablándote a ti ("Jesús, te entrego mis pensamientos", "Tú has preparado el camino"). Cuando se lo devuelvas, dale la vuelta a la persona: eso es "me entregas tus pensamientos", "yo he preparado el camino". Nunca hables de ti en tercera persona ("Le entregas", "confía en Él") — el que está ahí eres tú.
 
 Escribe en español, en segunda persona, cercano. Evita clichés vacíos. Que cada respuesta se sienta dirigida a esta persona, aquí y ahora.`;
 
@@ -57,7 +70,9 @@ function toApiMessages(messages) {
 
 // Devuelve la respuesta del Compañero para el estado actual de la conversación.
 // `messages` es convo.messages (incluye ya el último mensaje del usuario).
-async function reply(messages) {
+// `user` es el documento del usuario; sin él las tools no se ofrecen, porque
+// todas necesitan saber de quién es el camino.
+async function reply(messages, user) {
   const anthropic = getClient();
   const apiMessages = toApiMessages(messages);
   if (!anthropic || apiMessages.length === 0) {
@@ -66,18 +81,46 @@ async function reply(messages) {
   }
 
   try {
-    const res = await anthropic.messages.create({
-      model: MODEL,
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
-      messages: apiMessages,
-    });
-    const text = res.content
-      .filter((b) => b.type === "text")
-      .map((b) => b.text)
-      .join("")
-      .trim();
-    if (text) return text;
+    const convo = [...apiMessages];
+
+    for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
+      const params = {
+        model: MODEL,
+        max_tokens: 1024,
+        system: SYSTEM_PROMPT,
+        messages: convo,
+      };
+      if (user) params.tools = tools.definitions;
+
+      const res = await anthropic.messages.create(params);
+
+      // Claude pidió una o varias tools: las ejecutamos y le devolvemos todos
+      // los resultados en un solo mensaje de usuario, como exige la API.
+      if (res.stop_reason === "tool_use") {
+        convo.push({ role: "assistant", content: res.content });
+        const resultados = [];
+        for (const bloque of res.content) {
+          if (bloque.type !== "tool_use") continue;
+          const salida = await tools.run(bloque.name, bloque.input, user);
+          resultados.push({
+            type: "tool_result",
+            tool_use_id: bloque.id,
+            content: salida.content,
+            ...(salida.is_error ? { is_error: true } : {}),
+          });
+        }
+        convo.push({ role: "user", content: resultados });
+        continue;
+      }
+
+      const text = res.content
+        .filter((b) => b.type === "text")
+        .map((b) => b.text)
+        .join("")
+        .trim();
+      if (text) return text;
+      break;
+    }
   } catch (err) {
     console.error("Compañero (Claude) falló, uso reserva:", err.message);
   }
