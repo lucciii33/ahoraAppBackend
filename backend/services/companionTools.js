@@ -13,12 +13,67 @@ const L = (field, locale = "es") => {
   return field[locale] || field.es || field.en || "";
 };
 
+// Lo que devuelven las tools lo lee el modelo antes de responder, así que va
+// en el idioma de la persona: si el material llega en castellano, es fácil que
+// se le cuelen palabras sueltas en una respuesta en inglés.
 const ESTACIONES = {
-  oracion: "oración de la mañana",
-  reflexion: "reflexión del día",
-  practica: "práctica del día",
-  tarea: "tarea escrita",
-  recordatorio: "recordatorio de la noche",
+  es: {
+    oracion: "oración de la mañana",
+    reflexion: "reflexión del día",
+    practica: "práctica del día",
+    tarea: "tarea escrita",
+    recordatorio: "recordatorio de la noche",
+  },
+  en: {
+    oracion: "morning prayer",
+    reflexion: "reflection of the day",
+    practica: "practice of the day",
+    tarea: "written task",
+    recordatorio: "night reminder",
+  },
+};
+
+// Etiquetas de las líneas que se le pasan al modelo.
+const ETIQUETAS = {
+  es: {
+    camino: (n) => `Camino del día ${n} de esta persona:`,
+    oracion: "Oración de la mañana",
+    reflexion: "Reflexión",
+    practica: "Práctica",
+    preguntaPractica: "Pregunta de la práctica",
+    tarea: "Tarea",
+    recordatorio: "Recordatorio de la noche",
+    oracionNoche: "Oración de la noche",
+    hechas: (l) => `Ya completó hoy: ${l}.`,
+    ningunaHecha: "Hoy todavía no ha completado ninguna estación.",
+    pendientes: (l) => `Le queda pendiente: ${l}.`,
+    todoHecho: "Ha completado todo el camino de hoy.",
+    escrito: (t) => `Lo que escribió en su tarea: «${t}»`,
+    sinContenido: "Todavía no hay contenido sembrado para el camino de hoy.",
+    vacio: "La consulta está vacía.",
+    sinResultados: (q) =>
+      `No hay devocionales que hablen de «${q}» en la biblioteca.`,
+    practicaAsociada: "Práctica asociada",
+  },
+  en: {
+    camino: (n) => `This person's day ${n} of the path:`,
+    oracion: "Morning prayer",
+    reflexion: "Reflection",
+    practica: "Practice",
+    preguntaPractica: "Practice question",
+    tarea: "Task",
+    recordatorio: "Night reminder",
+    oracionNoche: "Night prayer",
+    hechas: (l) => `Already completed today: ${l}.`,
+    ningunaHecha: "They have not completed any station today yet.",
+    pendientes: (l) => `Still pending: ${l}.`,
+    todoHecho: "They have completed the whole path for today.",
+    escrito: (t) => `What they wrote in their task: «${t}»`,
+    sinContenido: "There is no content seeded for today's path yet.",
+    vacio: "The query is empty.",
+    sinResultados: (q) => `No devotionals in the library talk about «${q}».`,
+    practicaAsociada: "Related practice",
+  },
 };
 
 // Escapa la entrada del modelo antes de meterla en una RegExp.
@@ -62,45 +117,46 @@ async function caminoDeHoy(user) {
     dayNumber: -1,
   });
 
+  const T = ETIQUETAS[locale];
+  const nombres = ESTACIONES[locale];
+
   const entry = await entryForDay(progress?.dayNumber || 1);
-  if (!entry) {
-    return "Todavía no hay contenido sembrado para el camino de hoy.";
-  }
+  if (!entry) return T.sinContenido;
 
   const s = progress?.stations || {};
-  const hechas = Object.keys(ESTACIONES).filter((k) => s[k]);
-  const pendientes = Object.keys(ESTACIONES).filter((k) => !s[k]);
+  const hechas = Object.keys(nombres).filter((k) => s[k]);
+  const pendientes = Object.keys(nombres).filter((k) => !s[k]);
 
   const lineas = [
-    `Camino del día ${entry.dayNumber} de esta persona:`,
-    `- Oración de la mañana: ${L(entry.morningPrayer, locale)}`,
-    `- Reflexión: ${L(entry.reflection?.summary, locale)}`,
-    `- Práctica «${L(entry.practice?.title, locale)}»: ${L(entry.practice?.text, locale)}`,
+    T.camino(entry.dayNumber),
+    `- ${T.oracion}: ${L(entry.morningPrayer, locale)}`,
+    `- ${T.reflexion}: ${L(entry.reflection?.summary, locale)}`,
+    `- ${T.practica} «${L(entry.practice?.title, locale)}»: ${L(entry.practice?.text, locale)}`,
   ];
 
   const pregunta = L(entry.practice?.question, locale);
-  if (pregunta) lineas.push(`  Pregunta de la práctica: ${pregunta}`);
+  if (pregunta) lineas.push(`  ${T.preguntaPractica}: ${pregunta}`);
 
   lineas.push(
-    `- Tarea «${L(entry.task?.title, locale)}»: ${L(entry.task?.prompt, locale)}`,
-    `- Recordatorio de la noche: ${L(entry.nightReminder?.text, locale)}`
+    `- ${T.tarea} «${L(entry.task?.title, locale)}»: ${L(entry.task?.prompt, locale)}`,
+    `- ${T.recordatorio}: ${L(entry.nightReminder?.text, locale)}`
   );
 
   const nocturna = L(entry.nightPrayer, locale);
-  if (nocturna) lineas.push(`- Oración de la noche: ${nocturna}`);
+  if (nocturna) lineas.push(`- ${T.oracionNoche}: ${nocturna}`);
 
   lineas.push(
     "",
     hechas.length
-      ? `Ya completó hoy: ${hechas.map((k) => ESTACIONES[k]).join(", ")}.`
-      : "Hoy todavía no ha completado ninguna estación.",
+      ? T.hechas(hechas.map((k) => nombres[k]).join(", "))
+      : T.ningunaHecha,
     pendientes.length
-      ? `Le queda pendiente: ${pendientes.map((k) => ESTACIONES[k]).join(", ")}.`
-      : "Ha completado todo el camino de hoy."
+      ? T.pendientes(pendientes.map((k) => nombres[k]).join(", "))
+      : T.todoHecho
   );
 
   const escrito = (progress?.taskText || "").trim();
-  if (escrito) lineas.push("", `Lo que escribió en su tarea: «${escrito}»`);
+  if (escrito) lineas.push("", T.escrito(escrito));
 
   return lineas.join("\n");
 }
@@ -108,8 +164,9 @@ async function caminoDeHoy(user) {
 // ── buscar_devocional ───────────────────────────────────────────
 async function buscarDevocional(consulta, user) {
   const locale = user.locale === "en" ? "en" : "es";
+  const T = ETIQUETAS[locale];
   const texto = String(consulta || "").trim();
-  if (!texto) return "La consulta está vacía.";
+  if (!texto) return T.vacio;
 
   // Solo buscamos en lo que la persona ya recorrió: el Compañero no debe
   // adelantarle una reflexión de un día al que todavía no ha llegado.
@@ -131,9 +188,7 @@ async function buscarDevocional(consulta, user) {
     .sort({ dayNumber: -1 })
     .limit(3);
 
-  if (!items.length) {
-    return `No hay devocionales que hablen de «${texto}» en la biblioteca.`;
-  }
+  if (!items.length) return T.sinResultados(texto);
 
   return items
     .map((d, i) => {
@@ -142,7 +197,7 @@ async function buscarDevocional(consulta, user) {
       return [
         `${i + 1}. «${L(d.quote, locale)}»${d.reference ? ` — ${d.reference}` : ""}`,
         recorte,
-        `Práctica asociada: ${L(d.practice?.text, locale)}`,
+        `${T.practicaAsociada}: ${L(d.practice?.text, locale)}`,
       ]
         .filter(Boolean)
         .join("\n");

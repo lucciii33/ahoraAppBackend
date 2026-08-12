@@ -2,10 +2,24 @@ const asyncHandler = require("express-async-handler");
 const Conversation = require("../model/ConversationModel");
 const companion = require("../services/companion");
 
+// Textos del propio Compañero (no del contenido): van en el idioma de la
+// persona. El saludo se guarda ya traducido porque queda en el historial.
+const SALUDO = {
+  es: "Aquí estoy. Cuéntame qué llevas hoy en el corazón.",
+  en: "I'm here. Tell me what you carry in your heart today.",
+};
+const SIN_TITULO = { es: "Nueva conversación", en: "New conversation" };
+
+const idioma = (user) => (user?.locale === "en" ? "en" : "es");
+
+// ¿Sigue siendo el título por defecto? Se compara con los dos idiomas: la
+// persona pudo cambiar de idioma después de crear la conversación.
+const sinTitular = (titulo) => Object.values(SIN_TITULO).includes(titulo);
+
 // Título automático a partir del primer mensaje del usuario.
-function titleFrom(text) {
+function titleFrom(text, locale = "es") {
   const clean = (text || "").trim().replace(/\s+/g, " ");
-  if (!clean) return "Nueva conversación";
+  if (!clean) return SIN_TITULO[locale] || SIN_TITULO.es;
   return clean.length > 40 ? clean.slice(0, 40).trim() + "…" : clean;
 }
 
@@ -52,15 +66,11 @@ const getConversation = asyncHandler(async (req, res) => {
 // @access Private
 const createConversation = asyncHandler(async (req, res) => {
   const text = (req.body.text || "").trim();
+  const locale = idioma(req.user);
   const convo = new Conversation({
     user: req.user._id,
-    title: text ? titleFrom(text) : "Nueva conversación",
-    messages: [
-      {
-        role: "companion",
-        text: "Aquí estoy. Cuéntame qué llevas hoy en el corazón.",
-      },
-    ],
+    title: titleFrom(text, locale),
+    messages: [{ role: "companion", text: SALUDO[locale] }],
   });
   if (text) {
     convo.messages.push({ role: "user", text });
@@ -95,7 +105,7 @@ const sendMessage = asyncHandler(async (req, res) => {
   const reply = await companion.reply(convo.messages, req.user);
   convo.messages.push({ role: "companion", text: reply });
   convo.lastMessageAt = new Date();
-  if (convo.title === "Nueva conversación") convo.title = titleFrom(text);
+  if (sinTitular(convo.title)) convo.title = titleFrom(text, idioma(req.user));
   await convo.save();
 
   res.status(200).json({
