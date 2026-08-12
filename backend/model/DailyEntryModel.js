@@ -5,9 +5,10 @@ const { localized } = require("./localized");
 // Oración de la mañana → Reflexión → Práctica → Tarea → Recordatorio de la noche.
 const dailyEntrySchema = mongoose.Schema(
   {
-    // Clave del día en formato YYYY-MM-DD (una entrada por día).
-    day: { type: String, required: true, unique: true, index: true },
-    date: { type: Date, default: Date.now },
+    // Número de día del camino (1, 2, 3…), NO una fecha: el contenido es el
+    // mismo para todos y cada persona lo recorre a su ritmo desde su Día 1.
+    // Ver `services/journey.js`.
+    dayNumber: { type: Number, required: true, unique: true, index: true },
 
     morningPrayer: localized(), // Oración de la mañana
 

@@ -1,7 +1,6 @@
-const DailyEntry = require("../model/DailyEntryModel");
 const Devotional = require("../model/DevotionalModel");
 const Progress = require("../model/ProgressModel");
-const { dayKey } = require("./streak");
+const { entryForDay, diaAlcanzado } = require("./journey");
 
 // Tools que el Compañero puede usar para hablar desde el contenido real de la
 // app en vez de improvisar. Consultan Mongo directamente (mismo proceso, sin
@@ -54,22 +53,26 @@ const definitions = [
 // ── camino_de_hoy ───────────────────────────────────────────────
 async function caminoDeHoy(user) {
   const locale = user.locale === "en" ? "en" : "es";
-  const day = dayKey();
 
-  // Misma resolución que GET /daily/today: el día de hoy, o el más reciente.
-  let entry = await DailyEntry.findOne({ day });
-  if (!entry) entry = await DailyEntry.findOne().sort({ day: -1 });
+  // El camino va por días recorridos, no por fecha (ver `journey.js`). Leemos
+  // el último progreso de la persona — que es el de hoy si ya abrió la app —
+  // y NO creamos ninguno: hablar con el Compañero no debe hacer avanzar el
+  // camino. Así el contenido y las estaciones vienen del mismo día.
+  const progress = await Progress.findOne({ user: user._id }).sort({
+    dayNumber: -1,
+  });
+
+  const entry = await entryForDay(progress?.dayNumber || 1);
   if (!entry) {
     return "Todavía no hay contenido sembrado para el camino de hoy.";
   }
 
-  const progress = await Progress.findOne({ user: user._id, day });
   const s = progress?.stations || {};
   const hechas = Object.keys(ESTACIONES).filter((k) => s[k]);
   const pendientes = Object.keys(ESTACIONES).filter((k) => !s[k]);
 
   const lineas = [
-    `Camino del ${entry.day}${entry.day === day ? " (hoy)" : " (último disponible)"}:`,
+    `Camino del día ${entry.dayNumber} de esta persona:`,
     `- Oración de la mañana: ${L(entry.morningPrayer, locale)}`,
     `- Reflexión: ${L(entry.reflection?.summary, locale)}`,
     `- Práctica «${L(entry.practice?.title, locale)}»: ${L(entry.practice?.text, locale)}`,
@@ -108,8 +111,13 @@ async function buscarDevocional(consulta, user) {
   const texto = String(consulta || "").trim();
   if (!texto) return "La consulta está vacía.";
 
+  // Solo buscamos en lo que la persona ya recorrió: el Compañero no debe
+  // adelantarle una reflexión de un día al que todavía no ha llegado.
+  const alcanzado = await diaAlcanzado(user._id);
+
   const rx = new RegExp(escaparRegex(texto), "i");
   const items = await Devotional.find({
+    dayNumber: { $lte: alcanzado },
     $or: [
       { "quote.es": rx },
       { "quote.en": rx },
@@ -120,7 +128,7 @@ async function buscarDevocional(consulta, user) {
       { reference: rx },
     ],
   })
-    .sort({ order: -1 })
+    .sort({ dayNumber: -1 })
     .limit(3);
 
   if (!items.length) {

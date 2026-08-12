@@ -12,6 +12,11 @@ const progressSchema = mongoose.Schema(
     },
     day: { type: String, required: true, index: true }, // YYYY-MM-DD
 
+    // Qué día del camino le tocó a esta persona en esta fecha. Se fija en la
+    // primera visita del día y ya no cambia. Dos ejes distintos: `day` es el
+    // calendario (racha), `dayNumber` es el avance por el contenido.
+    dayNumber: { type: Number, default: 1, index: true },
+
     stations: {
       oracion: { type: Boolean, default: false },
       reflexion: { type: Boolean, default: false },

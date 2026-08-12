@@ -6,9 +6,9 @@ const { localized } = require("./localized");
 // del Dashboard.
 const devotionalSchema = mongoose.Schema(
   {
-    // Orden dentro de la biblioteca (más alto = más reciente).
-    order: { type: Number, default: 0, index: true },
-    date: { type: Date, default: Date.now }, // día al que corresponde
+    // Día del camino al que pertenece (1, 2, 3…). La biblioteca solo muestra
+    // los devocionales que la persona ya ha recorrido, así que no es una fecha.
+    dayNumber: { type: Number, required: true, index: true },
 
     quote: localized(), // título/cita destacada
     reference: { type: String, default: "" }, // ej "Romanos 12:2"
