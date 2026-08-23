@@ -11,7 +11,7 @@ const devotionalSchema = mongoose.Schema(
     dayNumber: { type: Number, required: true, index: true },
 
     quote: localized(), // título/cita destacada
-    reference: { type: String, default: "" }, // ej "Romanos 12:2"
+    reference: localized(), // ej { es: "Romanos 12:2", en: "Romans 12:2" }
     readingMinutes: { type: Number, default: 3 },
     imageUrl: { type: String, default: "" }, // foto real (opcional)
 

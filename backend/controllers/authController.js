@@ -13,12 +13,25 @@ const {
 const generateToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET_NODE, { expiresIn: "60d" });
 
+// Edad cumplida a partir de la fecha de nacimiento (null si no la dio).
+const edadDe = (birthDate) => {
+  if (!birthDate) return null;
+  const hoy = new Date();
+  let edad = hoy.getFullYear() - birthDate.getFullYear();
+  const mes = hoy.getMonth() - birthDate.getMonth();
+  if (mes < 0 || (mes === 0 && hoy.getDate() < birthDate.getDate())) edad--;
+  return edad;
+};
+
 // Forma pública del usuario (sin secretos).
 const publicUser = (u, token) => ({
   _id: u._id,
   firstName: u.firstName,
   lastName: u.lastName,
   email: u.email,
+  birthDate: u.birthDate,
+  age: edadDe(u.birthDate), // calculada, para que la app no repita la cuenta
+  country: u.country,
   locale: u.locale,
   onboarding: u.onboarding,
   streak: u.streak,
@@ -128,10 +141,29 @@ const getMe = asyncHandler(async (req, res) => {
 // @access Private
 const updateMe = asyncHandler(async (req, res) => {
   const user = req.user;
-  const { firstName, locale, onboarding } = req.body;
+  const { firstName, lastName, birthDate, country, locale, onboarding } =
+    req.body;
 
   if (typeof firstName === "string" && firstName.trim())
     user.firstName = firstName.trim();
+  // El apellido y el país sí admiten "": son opcionales y se pueden borrar.
+  if (typeof lastName === "string") user.lastName = lastName.trim();
+  if (typeof country === "string") user.country = country.trim();
+
+  // `null` borra la fecha; cualquier otra cosa tiene que ser una fecha real y
+  // plausible, para que un dedazo no deje al usuario con 300 años.
+  if (birthDate === null) {
+    user.birthDate = null;
+  } else if (birthDate !== undefined) {
+    const fecha = new Date(birthDate);
+    const edad = edadDe(fecha);
+    if (isNaN(fecha.getTime()) || edad === null || edad < 0 || edad > 120) {
+      res.status(400);
+      throw new Error("Fecha de nacimiento inválida.");
+    }
+    user.birthDate = fecha;
+  }
+
   if (locale === "es" || locale === "en") user.locale = locale;
   if (onboarding && typeof onboarding === "object") {
     user.onboarding = {

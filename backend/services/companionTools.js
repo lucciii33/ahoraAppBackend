@@ -182,7 +182,8 @@ async function buscarDevocional(consulta, user) {
       { "body.en": rx },
       { "practice.text.es": rx },
       { "practice.text.en": rx },
-      { reference: rx },
+      { "reference.es": rx },
+      { "reference.en": rx },
     ],
   })
     .sort({ dayNumber: -1 })
@@ -195,7 +196,7 @@ async function buscarDevocional(consulta, user) {
       const cuerpo = (d.body || []).map((p) => L(p, locale)).join(" ");
       const recorte = cuerpo.length > 600 ? cuerpo.slice(0, 600).trim() + "…" : cuerpo;
       return [
-        `${i + 1}. «${L(d.quote, locale)}»${d.reference ? ` — ${d.reference}` : ""}`,
+        `${i + 1}. «${L(d.quote, locale)}»${L(d.reference, locale) ? ` — ${L(d.reference, locale)}` : ""}`,
         recorte,
         `${T.practicaAsociada}: ${L(d.practice?.text, locale)}`,
       ]

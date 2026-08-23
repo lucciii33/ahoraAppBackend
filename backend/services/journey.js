@@ -70,6 +70,29 @@ async function progressForToday(userId) {
   }
 }
 
+// Dónde está la persona dentro del camino, para que la app sepa si hoy es un
+// día normal, el último día sembrado o una repetición.
+//
+//   completed  -> hoy le tocó el último día que existe.
+//   repeating  -> además ya lo había visto otro día: se acabó el contenido y
+//                 `siguienteDia` la dejó topada aquí. Es el caso en el que la
+//                 app debería decir algo ("completaste el camino") en vez de
+//                 volver a mostrar lo mismo en silencio.
+async function journeyState(userId, dayNumber, day) {
+  const totalDays = await ultimoDiaDisponible();
+  const completed = totalDays > 0 && dayNumber >= totalDays;
+
+  const repeating =
+    completed &&
+    (await Progress.countDocuments({
+      user: userId,
+      dayNumber,
+      day: { $ne: day },
+    })) > 0;
+
+  return { totalDays, completed, repeating };
+}
+
 // La entrada del camino para un número de día. Si ese día aún no está
 // sembrado, devuelve el último disponible para que la app nunca quede vacía.
 async function entryForDay(dayNumber, { populate = false } = {}) {
@@ -88,6 +111,7 @@ module.exports = {
   ultimoDiaDisponible,
   diaAlcanzado,
   siguienteDia,
+  journeyState,
   progressForToday,
   entryForDay,
 };

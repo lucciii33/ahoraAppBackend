@@ -13,6 +13,13 @@ const userSchema = mongoose.Schema(
       index: true,
     },
 
+    // Fecha de nacimiento, no la edad: un número se queda viejo solo. La edad
+    // se calcula cuando hace falta (`edadDe` en el controlador). Opcional.
+    birthDate: { type: Date, default: null },
+
+    // País declarado en el onboarding. Texto libre, opcional.
+    country: { type: String, default: "", trim: true },
+
     // Idioma preferido de la app (afecta qué campo localizado se muestra).
     locale: { type: String, enum: ["es", "en"], default: "es" },
 

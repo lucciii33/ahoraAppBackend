@@ -1,6 +1,10 @@
 const asyncHandler = require("express-async-handler");
 const { recomputeStreak, weekSeries } = require("../services/streak");
-const { progressForToday, entryForDay } = require("../services/journey");
+const {
+  progressForToday,
+  entryForDay,
+  journeyState,
+} = require("../services/journey");
 
 const STATIONS = ["oracion", "reflexion", "practica", "tarea", "recordatorio"];
 
@@ -15,7 +19,13 @@ const getToday = asyncHandler(async (req, res) => {
 
   if (primeraVisita) await recomputeStreak(req.user);
 
-  res.status(200).json({ day, dayNumber: progress.dayNumber, entry, progress });
+  // `journey.repeating` avisa a la app que se acabó el contenido y hoy se está
+  // repitiendo el último día, para que lo diga en vez de disimularlo.
+  const journey = await journeyState(req.user._id, progress.dayNumber, day);
+
+  res
+    .status(200)
+    .json({ day, dayNumber: progress.dayNumber, journey, entry, progress });
 });
 
 // @desc  Marcar una estación (o guardar el texto de la tarea).

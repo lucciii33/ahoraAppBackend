@@ -64,7 +64,7 @@ async function run() {
     const devotional = await Devotional.create({
       dayNumber,
       quote: L(`“${d.reflection.quote.es}”`, `“${d.reflection.quote.en}”`),
-      reference: d.reflection.reference || "",
+      reference: d.reflection.reference,
       readingMinutes: 3,
       tint: i % 2 === 0 ? "sky" : "rose",
       type: "reflexion",
