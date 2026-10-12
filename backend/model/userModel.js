@@ -23,6 +23,11 @@ const userSchema = mongoose.Schema(
     // Idioma preferido de la app (afecta qué campo localizado se muestra).
     locale: { type: String, enum: ["es", "en"], default: "es" },
 
+    // Zona horaria IANA del último aparato que se registró, ej.
+    // "America/Mexico_City". Es lo que hace que el recordatorio suene a las
+    // 6:30 de SU mañana y no de la del servidor. Vacío = se usa APP_TZ.
+    timezone: { type: String, default: "", trim: true },
+
     // Proveedor de autenticación. Hoy solo OTP por email; "google"/"apple"
     // quedan listos para cuando se habilite SSO.
     authProvider: {
@@ -37,7 +42,20 @@ const userSchema = mongoose.Schema(
     onboarding: {
       completed: { type: Boolean, default: false },
       entregar: { type: [String], default: [] }, // lo que "entrega": ansiedad, miedo…
-      reminderTime: { type: String, default: "6:30" },
+      // Hora del recordatorio diario, en formato HH:MM de 24h y hora local de
+      // la persona. Se normaliza al guardar ("6:30" -> "06:30") porque el
+      // barrido compara la cadena contra la hora local del aparato.
+      reminderTime: { type: String, default: "06:30" },
+      // Permite apagar el recordatorio sin perder la hora elegida.
+      reminderEnabled: { type: Boolean, default: true },
+    },
+
+    // Estado del envío de push. `lastReminderOn` es la fecha local (YYYY-MM-DD)
+    // del recordatorio ya enviado: es lo que impide que el barrido, que corre
+    // cada pocos minutos, mande el mismo aviso dos veces.
+    push: {
+      lastReminderOn: { type: String, default: null },
+      lastReminderAt: { type: Date, default: null },
     },
 
     // Racha / progreso agregado (se recalcula desde Progress).

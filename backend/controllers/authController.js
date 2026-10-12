@@ -1,7 +1,12 @@
 const jwt = require("jsonwebtoken");
 const asyncHandler = require("express-async-handler");
 const User = require("../model/userModel");
+const Conversation = require("../model/ConversationModel");
+const Progress = require("../model/ProgressModel");
+const Device = require("../model/DeviceModel");
+const Notification = require("../model/NotificationModel");
 const { sendLoginCode, DRIVER } = require("../services/mailer");
+const { normalizarHora, zonaValida } = require("../services/reminders");
 const {
   generateCode,
   hashCode,
@@ -33,6 +38,7 @@ const publicUser = (u, token) => ({
   age: edadDe(u.birthDate), // calculada, para que la app no repita la cuenta
   country: u.country,
   locale: u.locale,
+  timezone: u.timezone || null,
   onboarding: u.onboarding,
   streak: u.streak,
   ...(token ? { token } : {}),
@@ -141,7 +147,7 @@ const getMe = asyncHandler(async (req, res) => {
 // @access Private
 const updateMe = asyncHandler(async (req, res) => {
   const user = req.user;
-  const { firstName, lastName, birthDate, country, locale, onboarding } =
+  const { firstName, lastName, birthDate, country, locale, timezone, onboarding } =
     req.body;
 
   if (typeof firstName === "string" && firstName.trim())
@@ -165,17 +171,55 @@ const updateMe = asyncHandler(async (req, res) => {
   }
 
   if (locale === "es" || locale === "en") user.locale = locale;
+
+  // La zona horaria normalmente llega sola al registrar el teléfono, pero se
+  // acepta aquí también para que la app pueda corregirla sin push.
+  if (typeof timezone === "string" && zonaValida(timezone)) {
+    user.timezone = timezone;
+  }
+
   if (onboarding && typeof onboarding === "object") {
+    // La hora se guarda normalizada a HH:MM: el barrido de recordatorios la
+    // compara contra la hora local del aparato y "6:30" no casa con "06:30".
+    // Si llega ilegible, nos quedamos con la que ya había.
+    const horaPedida =
+      onboarding.reminderTime !== undefined
+        ? normalizarHora(onboarding.reminderTime)
+        : null;
+
     user.onboarding = {
       completed:
         onboarding.completed ?? user.onboarding?.completed ?? false,
       entregar: onboarding.entregar ?? user.onboarding?.entregar ?? [],
       reminderTime:
-        onboarding.reminderTime ?? user.onboarding?.reminderTime ?? "6:30",
+        horaPedida ??
+        normalizarHora(user.onboarding?.reminderTime) ??
+        "06:30",
+      reminderEnabled:
+        typeof onboarding.reminderEnabled === "boolean"
+          ? onboarding.reminderEnabled
+          : user.onboarding?.reminderEnabled !== false,
     };
   }
   await user.save();
   res.status(200).json(publicUser(user));
 });
 
-module.exports = { requestCode, verifyCode, getMe, updateMe };
+// @desc    Eliminar la cuenta y todos sus datos (lo exige la App Store).
+// @route   DELETE /api/auth/me
+// @access  Private
+const deleteMe = asyncHandler(async (req, res) => {
+  const id = req.user._id;
+  // Primero lo que cuelga del usuario; el usuario al final, para que un
+  // fallo a mitad se pueda reintentar con la misma sesión.
+  await Promise.all([
+    Conversation.deleteMany({ user: id }),
+    Progress.deleteMany({ user: id }),
+    Device.deleteMany({ user: id }),
+    Notification.deleteMany({ user: id }),
+  ]);
+  await User.deleteOne({ _id: id });
+  res.status(200).json({ ok: true });
+});
+
+module.exports = { requestCode, verifyCode, getMe, updateMe, deleteMe };

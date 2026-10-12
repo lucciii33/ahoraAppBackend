@@ -1,4 +1,5 @@
 const express = require("express");
+const path = require("path");
 const colors = require("colors");
 require("dotenv").config();
 const cors = require("cors");
@@ -34,6 +35,13 @@ app.use("/api/devotionals", require("./routes/devotionalRoutes"));
 app.use("/api/daily", require("./routes/dailyRoutes"));
 app.use("/api/conversations", require("./routes/conversationRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
+app.use("/api/devices", require("./routes/deviceRoutes"));
+
+// Textos legales públicos (la App Store pide sus URLs).
+const legal = (file) => (req, res) =>
+  res.sendFile(path.join(__dirname, "public", "legal", file));
+app.get(["/privacidad", "/privacy"], legal("privacidad.html"));
+app.get(["/terminos", "/terms"], legal("terminos.html"));
 
 app.use((req, res) => res.status(404).json({ message: "Route not found" }));
 app.use(errorHandler);
@@ -42,6 +50,10 @@ if (process.env.NODE_ENV !== "test") {
   app.listen(port, "0.0.0.0", () =>
     console.log(`AHORA server started on port ${port}`.green)
   );
+  // Barrido de los recordatorios diarios (push a la hora que cada persona
+  // eligió en el onboarding). Solo con el servidor arriba: en las pruebas no
+  // queremos un cron corriendo por detrás.
+  require("./services/scheduler").startScheduler();
 }
 
 module.exports = app;

@@ -19,9 +19,11 @@
     "express": "^4.19.2",
     "express-async-handler": "^1.2.0",
     "express-rate-limit": "^8.5.2",
+    "firebase-admin": "^13.10.0",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.4.4",
+    "node-cron": "^4.6.0",
     "node-mailjet": "^6.0.6",
     "zod": "^4.4.3"
   },

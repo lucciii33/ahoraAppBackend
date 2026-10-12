@@ -21,9 +21,10 @@
 //  `en`) y vuelve a sembrar. Una reflexión nueva = un día nuevo al final del
 //  camino; quien iba por el Día 12 sigue por el Día 12.
 //
-//  ⚠️  Hoy hay 32 prácticas para 26 reflexiones: las prácticas 27–32 quedan
-//     fuera del camino hasta que existan más reflexiones (o hasta que se
-//     suba `TOTAL_DIAS` a mano, asumiendo reflexiones repetidas).
+//  ⚠️  Hoy hay 34 reflexiones, 40 prácticas y 35 recordatorios: las prácticas
+//     35–40 y el recordatorio 35 quedan fuera del camino hasta que existan
+//     más reflexiones (o hasta que se suba `TOTAL_DIAS` a mano, asumiendo
+//     reflexiones repetidas).
 // ─────────────────────────────────────────────────────────────────────────
 
 const content = require("./content.json");
