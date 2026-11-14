@@ -24,6 +24,7 @@ Servidor en `http://localhost:8000` (o el `PORT` del `.env`).
   si no existe y envía un código de 6 dígitos.
   - `MAIL_DRIVER=stub` (por defecto): **no envía email**, loguea el código y — fuera
     de producción — lo devuelve en `devCode` para probar.
+  - `MAIL_DRIVER=brevo`: envía de verdad con Brevo (requiere `BREVO_API_KEY` y un remitente verificado en `MAIL_FROM_EMAIL`).
   - `MAIL_DRIVER=mailjet`: envía de verdad (requiere `MJ_APIKEY_*` y remitente).
 - `POST /api/auth/verify-code` `{ email, code }` → devuelve `{ ...user, token }`.
 - `GET /api/auth/me` · `PUT /api/auth/me` (protegidas con `Bearer <token>`).
