@@ -7,7 +7,9 @@
     "start": "node backend/server.js",
     "server": "nodemon backend/server.js",
     "seed": "node backend/seed/seed.js",
-    "test": "jest"
+    "test": "jest",
+    "export-content": "node backend/scripts/export-content.js",
+    "hacer-admin": "node backend/scripts/hacer-admin.js"
   },
   "author": "Angelo Maiele",
   "license": "ISC",

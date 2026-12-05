@@ -31,4 +31,15 @@ const protect = asyncHandler(async (req, res, next) => {
   }
 });
 
-module.exports = { protect };
+// Va siempre después de `protect`. Como `protect` lee al usuario de la base en
+// cada petición, quitarle el rol corta el acceso al instante aunque su token
+// siga vigente.
+const adminOnly = (req, res, next) => {
+  if (req.user?.role !== "admin") {
+    res.status(403);
+    return next(new Error("Solo para administradores."));
+  }
+  next();
+};
+
+module.exports = { protect, adminOnly };

@@ -1,14 +1,21 @@
-// Siembra el contenido bilingüe (es/en) de AHORA a partir de `dailyContent.js`.
-// El contenido va NUMERADO, no fechado: la posición en el array es el número
-// de día (Día 1, Día 2, Día 3…) y cada persona lo recorre desde su propio
-// Día 1 a su ritmo (ver `services/journey.js`). Además, por cada día se crea
-// un devocional (la "Lección") que la reflexión enlaza, y que alimenta la
-// biblioteca de "Devocionales".
+// Siembra el contenido bilingüe (es/en) de AHORA en una base VACÍA.
 //
-// Para agregar días nuevos basta con añadirlos al final de `days` y volver a
-// sembrar: quien iba por el Día 12 sigue por el Día 12.
+// Desde que existe el panel de admin (/admin), la base es la fuente de verdad:
+// la clienta edita ahí y la app lo lee directo. Por eso este script se niega
+// a correr si ya hay días sembrados — volver a sembrar borraría lo que ella
+// escribió. Sirve para montar una base nueva (local, pruebas, otro entorno).
 //
-//   node backend/seed/seed.js      (o:  npm run seed)
+// De dónde saca los días:
+//   · por defecto, de `content.json` (el PDF original, vía `dailyContent.js`);
+//   · con --from, de una exportación (`npm run export-content`), que ya trae
+//     cada día con su número y es la copia al día de lo que hay en la base.
+//
+// --force borra y vuelve a sembrar aunque haya contenido, pero ANTES guarda
+// una exportación en `seed/exports/`, para que nada se pierda.
+//
+//   npm run seed
+//   npm run seed -- --from backend/seed/exports/contenido-2026-12-05.json
+//   npm run seed -- --force
 require("dotenv").config();
 const colors = require("colors");
 const mongoose = require("mongoose");
@@ -17,7 +24,30 @@ const Devotional = require("../model/DevotionalModel");
 const DailyEntry = require("../model/DailyEntryModel");
 const Notification = require("../model/NotificationModel");
 const Progress = require("../model/ProgressModel");
-const { days, L } = require("./dailyContent");
+const fs = require("node:fs");
+const path = require("node:path");
+const { L } = require("./dailyContent");
+const { aDocumentos } = require("../services/content");
+const { exportar } = require("../scripts/export-content");
+
+const args = process.argv.slice(2);
+const FORCE = args.includes("--force");
+const FROM = args.includes("--from") ? args[args.indexOf("--from") + 1] : null;
+
+// Los días a sembrar, ya numerados (1, 2, 3…).
+function diasASembrar() {
+  if (!FROM) {
+    return require("./dailyContent").days.map((d, i) => ({ ...d, dayNumber: i + 1 }));
+  }
+  const archivo = JSON.parse(fs.readFileSync(path.resolve(FROM), "utf8"));
+  const dias = [...(archivo.days || [])].sort((a, b) => a.dayNumber - b.dayNumber);
+  dias.forEach((d, i) => {
+    if (d.dayNumber !== i + 1) {
+      throw new Error(`${FROM}: los días deben ir seguidos desde el 1 (falta el Día ${i + 1}).`);
+    }
+  });
+  return dias;
+}
 
 // Borra la colección entera en vez de vaciarla, para que Mongo reconstruya
 // los índices desde el esquema actual. Vaciar con deleteMany dejaría vivo el
@@ -50,50 +80,40 @@ async function migrarProgresoSinNumerar() {
 }
 
 async function run() {
+  const days = diasASembrar();
   await connectDB();
+
+  const yaHay = await DailyEntry.countDocuments();
+  if (yaHay && !FORCE) {
+    console.log(
+      `La base ya tiene ${yaHay} días de contenido: no se siembra para no borrar ` +
+        `lo editado en el panel. Si de verdad quieres reemplazarlo, usa --force ` +
+        `(antes guarda una copia en seed/exports/).`.yellow
+    );
+    await mongoose.connection.close();
+    process.exit(1);
+  }
+  if (yaHay) {
+    const sello = new Date().toISOString().replace(/[:.]/g, "-");
+    const { ruta, dias } = await exportar(
+      path.join(__dirname, "exports", `antes-de-sembrar-${sello}.json`)
+    );
+    console.log(`--force: copia de ${dias} días guardada en ${path.relative(process.cwd(), ruta)}`.cyan);
+  }
+
   await recrear(Devotional);
   await recrear(DailyEntry);
   await recrear(Notification);
   const migrados = await migrarProgresoSinNumerar();
 
-  for (let i = 0; i < days.length; i++) {
-    const d = days[i];
-    const dayNumber = i + 1; // Día 1, Día 2, Día 3…
-
+  for (const dia of days) {
+    const docs = aDocumentos(dia);
     // 1) Devocional del día (la "Lección" que abre la reflexión).
-    const devotional = await Devotional.create({
-      dayNumber,
-      quote: L(`“${d.reflection.quote.es}”`, `“${d.reflection.quote.en}”`),
-      reference: d.reflection.reference,
-      readingMinutes: 3,
-      tint: i % 2 === 0 ? "sky" : "rose",
-      type: "reflexion",
-      body: d.reflection.body,
-      closingPrayer: L(
-        `“${d.reflection.closingPrayer.es}”`,
-        `“${d.reflection.closingPrayer.en}”`
-      ),
-      practice: {
-        title: d.practice.title,
-        text: d.practice.text,
-      },
-    });
-
+    const devotional = await Devotional.create(docs.devotional);
     // 2) El camino del día, enlazando la reflexión a su devocional.
     await DailyEntry.create({
-      dayNumber,
-      morningPrayer: L(`“${d.morningPrayer.es}”`, `“${d.morningPrayer.en}”`),
-      reflection: {
-        devotional: devotional._id,
-        summary: d.reflection.summary,
-      },
-      practice: d.practice,
-      task: d.task,
-      nightReminder: {
-        title: d.nightReminder.title,
-        text: L(`“${d.nightReminder.text.es}”`, `“${d.nightReminder.text.en}”`),
-      },
-      nightPrayer: L(`“${d.nightPrayer.es}”`, `“${d.nightPrayer.en}”`),
+      ...docs.entry,
+      reflection: { ...docs.entry.reflection, devotional: devotional._id },
     });
   }
 

@@ -110,12 +110,11 @@ async function caminoDeHoy(user) {
   const locale = user.locale === "en" ? "en" : "es";
 
   // El camino va por días recorridos, no por fecha (ver `journey.js`). Leemos
-  // el último progreso de la persona — que es el de hoy si ya abrió la app —
+  // el progreso más reciente por FECHA — que es el de hoy si ya abrió la app —
   // y NO creamos ninguno: hablar con el Compañero no debe hacer avanzar el
-  // camino. Así el contenido y las estaciones vienen del mismo día.
-  const progress = await Progress.findOne({ user: user._id }).sort({
-    dayNumber: -1,
-  });
+  // camino. Así el contenido y las estaciones vienen del mismo día. (Por fecha
+  // y no por número: al repetir el camino, hoy puede ser el Día 3 después del 35.)
+  const progress = await Progress.findOne({ user: user._id }).sort({ day: -1 });
 
   const T = ETIQUETAS[locale];
   const nombres = ESTACIONES[locale];

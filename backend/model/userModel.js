@@ -20,6 +20,11 @@ const userSchema = mongoose.Schema(
     // País declarado en el onboarding. Texto libre, opcional.
     country: { type: String, default: "", trim: true },
 
+    // "admin" puede editar el contenido desde el panel web (/admin). Solo se
+    // asigna con `scripts/hacer-admin.js`: `updateMe` no lo acepta, así que
+    // nadie puede dárselo desde la app.
+    role: { type: String, enum: ["user", "admin"], default: "user" },
+
     // Idioma preferido de la app (afecta qué campo localizado se muestra).
     locale: { type: String, enum: ["es", "en"], default: "es" },
 

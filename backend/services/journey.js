@@ -10,6 +10,11 @@ const { dayKey } = require("./streak");
 // Si deja de entrar una semana, al volver retoma donde lo dejó: no pierde
 // contenido. La racha, en cambio, sí es de calendario (ver `streak.js`) —
 // son dos ejes distintos y a propósito.
+//
+// Al terminar el último día, el camino VUELVE a empezar por el Día 1 y sigue
+// avanzando: nadie se queda parado esperando contenido nuevo. Cuando se
+// añaden días (panel de admin), quien ya había terminado salta a ellos en su
+// siguiente visita, y después sigue repitiendo.
 
 // Último día de contenido sembrado (0 si la base está vacía).
 async function ultimoDiaDisponible() {
@@ -20,7 +25,8 @@ async function ultimoDiaDisponible() {
   return last ? last.dayNumber : 0;
 }
 
-// Último día del camino que esta persona ha visto (0 si aún no ha entrado).
+// Día más alto que esta persona ha visto nunca (0 si aún no ha entrado).
+// Decide qué devocionales tiene desbloqueados en la biblioteca.
 async function diaAlcanzado(userId) {
   const last = await Progress.findOne({ user: userId })
     .sort({ dayNumber: -1 })
@@ -29,13 +35,30 @@ async function diaAlcanzado(userId) {
   return last ? last.dayNumber : 0;
 }
 
-// El día que le toca en su próxima visita. Topado al contenido disponible:
-// si se acabara, se queda en el último y retoma en cuanto se siembren más
-// días — nunca salta los que no llegó a ver.
+// Día que le tocó en su visita más reciente (0 si aún no ha entrado). Al
+// repetir el camino no coincide con `diaAlcanzado`: puede ir por el Día 3
+// habiendo llegado ya al 35.
+async function diaMasReciente(userId) {
+  const last = await Progress.findOne({ user: userId })
+    .sort({ day: -1 })
+    .select("dayNumber")
+    .lean();
+  return last ? last.dayNumber : 0;
+}
+
+// El día que le toca en su próxima visita:
+//   · si aún hay días que nunca ha visto, el siguiente de ellos (el camino
+//     normal, y también los días nuevos que se añadan cuando ya terminó);
+//   · si ya los vio todos, el siguiente al de su última visita, volviendo al
+//     Día 1 después del último.
 async function siguienteDia(userId) {
   const disponible = await ultimoDiaDisponible();
   if (!disponible) return 1;
-  return Math.min((await diaAlcanzado(userId)) + 1, disponible);
+
+  const alcanzado = await diaAlcanzado(userId);
+  if (alcanzado < disponible) return alcanzado + 1;
+
+  return ((await diaMasReciente(userId)) % disponible) + 1;
 }
 
 // Progreso de hoy (fecha de calendario), creándolo en la primera visita del
@@ -70,20 +93,17 @@ async function progressForToday(userId) {
   }
 }
 
-// Dónde está la persona dentro del camino, para que la app sepa si hoy es un
-// día normal, el último día sembrado o una repetición.
+// Dónde está la persona dentro del camino (informativo; la app no necesita
+// hacer nada especial: al terminar, el camino vuelve a empezar solo).
 //
 //   completed  -> hoy le tocó el último día que existe.
-//   repeating  -> además ya lo había visto otro día: se acabó el contenido y
-//                 `siguienteDia` la dejó topada aquí. Es el caso en el que la
-//                 app debería decir algo ("completaste el camino") en vez de
-//                 volver a mostrar lo mismo en silencio.
+//   repeating  -> el día de hoy ya lo había visto otra fecha: va por una
+//                 vuelta repetida del camino.
 async function journeyState(userId, dayNumber, day) {
   const totalDays = await ultimoDiaDisponible();
   const completed = totalDays > 0 && dayNumber >= totalDays;
 
   const repeating =
-    completed &&
     (await Progress.countDocuments({
       user: userId,
       dayNumber,
@@ -110,6 +130,7 @@ async function entryForDay(dayNumber, { populate = false } = {}) {
 module.exports = {
   ultimoDiaDisponible,
   diaAlcanzado,
+  diaMasReciente,
   siguienteDia,
   journeyState,
   progressForToday,

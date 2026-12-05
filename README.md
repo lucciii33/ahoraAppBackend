@@ -14,7 +14,7 @@ Sigue las convenciones del backend de referencia: `config/`, `middleware/`,
 ```bash
 npm install
 cp .env.example .env        # rellena MONGO_URL y JWT_SECRET_NODE
-npm run seed                # siembra devocionales, camino del día y avisos (es/en)
+npm run seed                # SOLO base vacía: siembra devocionales, camino del día y avisos (es/en)
 npm run server              # nodemon (o npm start)
 ```
 Servidor en `http://localhost:8000` (o el `PORT` del `.env`).
@@ -72,33 +72,54 @@ El camino **avanza un día cada vez que la persona abre la app**, no cada 24h:
 si deja de entrar una semana, al volver retoma donde lo dejó y no pierde
 contenido. La racha sí es de calendario — son dos ejes distintos, a propósito.
 
-La lógica vive en `services/journey.js`. Para añadir días nuevos basta con
-poner una reflexión más al final de `seed/content.json` y volver a sembrar:
-quien iba por el Día 12 sigue por el Día 12.
+La lógica vive en `services/journey.js`.
 
-> `npm run seed` borra y recrea `Devotional`, `DailyEntry` y `Notification`
-> (no toca usuarios ni progreso), y numera el progreso de usuarios antiguos
-> que aún no tuvieran `dayNumber`.
+## Contenido: panel de admin
+**La base de datos es la fuente de verdad del contenido.** La clienta lo edita
+desde un panel web (proyecto aparte, `ahora-admin`) y la app lo lee directo de la base: no
+hace falta sembrar ni desplegar.
 
-## Contenido (`seed/content.json`)
-Todo el texto del PDF de la clienta vive en `seed/content.json`, agrupado por
-estación y siempre con las dos versiones (`es` / `en`):
+- Cada día son dos documentos: `DailyEntry` (las estaciones) y `Devotional`
+  (la Lección). `services/content.js` traduce entre ellos y la forma "un día"
+  que usan el panel, la exportación y el seed. Las comillas “ ” de oraciones y
+  citas las pone ese módulo: en el panel se escribe sin ellas.
+- Los días nuevos siempre van **al final** (meterlos en medio cambiaría lo que
+  ve quien ya va por ese número).
+- Si falta el inglés de un texto, se guarda el español en su lugar.
 
+**Acceso.** Cuentas con `role: "admin"`. El rol solo se da con el script (no
+se puede pedir desde la app):
 ```
-morningPrayers 19 · reflections 26 · practices 32
-tasks 9 · reminders 22 · nightPrayers 5
+npm run hacer-admin -- clienta@correo.com           # cuenta ya existente
+npm run hacer-admin -- clienta@correo.com --crear "Nombre"
+npm run hacer-admin -- clienta@correo.com --quitar
+npm run hacer-admin -- --lista
 ```
+El panel tiene su propio login por código (`/api/admin/auth/*`): solo manda
+código a emails de admin, nunca crea cuentas y la sesión dura 7 días.
 
-`seed/dailyContent.js` no guarda texto: compone los días desde esas listas.
-La **reflexión es la columna vertebral** — hay un día por reflexión (hoy 26) y
-cada uno genera su devocional, sin repetidos en la biblioteca. Las demás listas
-se recorren en ciclo, así que el Día 20 vuelve a la oración de la mañana nº 1.
+**Rutas** (`protect` + `adminOnly`): `GET /api/admin/days`,
+`GET|PUT /api/admin/days/:n`, `POST /api/admin/days` (crea el siguiente).
 
-> Con 32 prácticas y 26 reflexiones, las prácticas 27–32 todavía no entran en
-> el camino: entrarán solas en cuanto haya más reflexiones.
+**El panel** es un proyecto aparte (`../ahora-admin`, React). Solo habla con
+estas rutas por HTTP; este repo no tiene nada de interfaz.
 
-Para agregar contenido: añade la pieza al final de su lista en `content.json`
-(con `es` y `en`) y vuelve a sembrar.
+**Copias de seguridad.**
+```
+npm run export-content                 # -> backend/seed/exports/contenido-AAAA-MM-DD.json
+npm run seed -- --from <export.json>   # siembra una base vacía desde una exportación
+npm run seed -- --force                # reemplaza el contenido (antes guarda una copia en seed/exports/)
+```
+`npm run seed` se niega a correr si la base ya tiene días, para no borrar lo
+editado en el panel. Nunca toca usuarios ni progreso.
+
+## Contenido original (`seed/content.json`)
+El texto del PDF de la clienta, agrupado por estación con `es` / `en`. Ya no se
+edita: es la semilla para una base vacía y la copia histórica. Lo actual está
+en la base (y en las exportaciones).
+
+`seed/dailyContent.js` compone los días desde esas listas: un día por
+reflexión, y las demás listas se recorren en ciclo.
 
 
 ## Notificaciones push (recordatorio diario)
@@ -166,5 +187,5 @@ La app elige el idioma con `L(campo, locale)`. Esto incluye la cita bíblica:
   (`controllers/conversationController.js`); se puede sustituir por un modelo de
   lenguaje más adelante.
 - El contenido es el del PDF "CONTENIDO App Ahora actualizado", completo y
-  traducido al inglés. Cuando la clienta mande material nuevo, va a
-  `seed/content.json`.
+  traducido al inglés. El material nuevo lo mete la clienta desde el panel
+  (`/admin`), no en `seed/content.json`.

@@ -17,9 +17,8 @@
 //  con `pick()`: el Día 20 toma la oración 20 - 19 = 1, y así sucesivamente.
 //
 //  ── Cómo agregar contenido ──
-//  Añade la pieza al final de su lista en `content.json` (siempre con `es` y
-//  `en`) y vuelve a sembrar. Una reflexión nueva = un día nuevo al final del
-//  camino; quien iba por el Día 12 sigue por el Día 12.
+//  Ya no se agrega aquí: la clienta edita en el panel (/admin) y la base es
+//  la fuente de verdad. Este archivo solo siembra una base vacía.
 //
 //  ⚠️  Hoy hay 34 reflexiones, 40 prácticas y 35 recordatorios: las prácticas
 //     35–40 y el recordatorio 35 quedan fuera del camino hasta que existan

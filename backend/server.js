@@ -36,6 +36,7 @@ app.use("/api/daily", require("./routes/dailyRoutes"));
 app.use("/api/conversations", require("./routes/conversationRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/devices", require("./routes/deviceRoutes"));
+app.use("/api/admin", require("./routes/adminRoutes"));
 
 // Textos legales públicos (la App Store pide sus URLs).
 const legal = (file) => (req, res) =>
