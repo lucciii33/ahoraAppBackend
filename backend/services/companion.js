@@ -1,5 +1,6 @@
 const Anthropic = require("@anthropic-ai/sdk");
 const tools = require("./companionTools");
+const { crisisReply, lineasParaPrompt } = require("./crisis");
 
 // El Compañero es Claude con la voz de Jesús: sereno, cercano, en primera
 // persona. La memoria de cada conversación es el propio historial de mensajes
@@ -89,14 +90,24 @@ function toApiMessages(messages) {
 // `messages` es convo.messages (incluye ya el último mensaje del usuario).
 // `user` es el documento del usuario; sin él las tools no se ofrecen, porque
 // todas necesitan saber de quién es el camino.
-async function reply(messages, user) {
+// `opts.crisis`: el último mensaje expresa riesgo (ver services/crisis.js).
+// La app ya muestra los números de ayuda; aquí se avisa al modelo, y si el
+// modelo falla la reserva es un mensaje de contención, nunca una frase al azar.
+async function reply(messages, user, opts = {}) {
   const locale = user?.locale === "en" ? "en" : "es";
   const anthropic = getClient();
   const apiMessages = toApiMessages(messages);
-  if (!anthropic || apiMessages.length === 0) {
+  const reserva = () => {
+    if (opts.crisis) return crisisReply(user || {});
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     return pickSeededReply(lastUser ? lastUser.text : "", locale);
-  }
+  };
+  if (!anthropic || apiMessages.length === 0) return reserva();
+  // Siempre con las líneas de ayuda de SU país (ver lineasParaPrompt).
+  const base = `${SYSTEM_PROMPT(locale)}\n\n${lineasParaPrompt(user || {})}`;
+  const system = opts.crisis
+    ? `${base}\n\nIMPORTANTE: el último mensaje expresa riesgo de hacerse daño o de suicidio. Responde con calma y calidez, toma en serio lo que dice, y anímala con claridad a llamar ahora a la línea de ayuda que la app le muestra debajo de tu mensaje, o a pedir a alguien de confianza que se quede con ella. No minimices ni cambies de tema.`
+    : base;
 
   try {
     const convo = [...apiMessages];
@@ -105,7 +116,7 @@ async function reply(messages, user) {
       const params = {
         model: MODEL,
         max_tokens: 1024,
-        system: SYSTEM_PROMPT(locale),
+        system,
         messages: convo,
       };
       if (user) params.tools = tools.definitions;
@@ -143,8 +154,7 @@ async function reply(messages, user) {
     console.error("Compañero (Claude) falló, uso reserva:", err.message);
   }
 
-  const lastUser = [...messages].reverse().find((m) => m.role === "user");
-  return pickSeededReply(lastUser ? lastUser.text : "", locale);
+  return reserva();
 }
 
 module.exports = { reply };

@@ -9,7 +9,9 @@
     "seed": "node backend/seed/seed.js",
     "test": "jest",
     "export-content": "node backend/scripts/export-content.js",
-    "hacer-admin": "node backend/scripts/hacer-admin.js"
+    "hacer-admin": "node backend/scripts/hacer-admin.js",
+    "actualizar-lineas-ayuda": "node backend/scripts/actualizar-lineas-ayuda.js",
+    "probar-crisis": "node backend/scripts/probar-crisis.js"
   },
   "author": "Angelo Maiele",
   "license": "ISC",
@@ -18,6 +20,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "colors": "^1.4.0",
     "cors": "^2.8.5",
+    "countries-and-timezones": "^3.11.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-async-handler": "^1.2.0",
