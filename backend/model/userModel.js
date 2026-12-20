@@ -63,6 +63,17 @@ const userSchema = mongoose.Schema(
       lastReminderAt: { type: Date, default: null },
     },
 
+    // Suscripción (App Store / Google Play, vía RevenueCat). `plan` es lo que
+    // la app usa para abrir o cerrar funciones; solo lo cambia el backend tras
+    // preguntarle a RevenueCat, nunca la app. Ver services/billing.js.
+    billing: {
+      plan: { type: String, enum: ["free", "basic", "pro"], default: "free" },
+      status: { type: String, default: null }, // trial | active | expired
+      store: { type: String, default: null }, // app_store | play_store
+      productId: { type: String, default: null },
+      expiresAt: { type: Date, default: null },
+    },
+
     // Racha / progreso agregado (se recalcula desde Progress).
     streak: {
       current: { type: Number, default: 0 },

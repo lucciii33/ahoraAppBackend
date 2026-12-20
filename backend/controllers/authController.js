@@ -41,6 +41,7 @@ const publicUser = (u, token) => ({
   timezone: u.timezone || null,
   onboarding: u.onboarding,
   streak: u.streak,
+  plan: u.billing?.plan || "free",
   ...(token ? { token } : {}),
 });
 

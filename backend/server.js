@@ -29,6 +29,13 @@ app.post("/mcp", mcpAuth, mcpHandler);
 app.get("/mcp", mcpMethodNotAllowed);
 app.delete("/mcp", mcpMethodNotAllowed);
 
+// Webhook de RevenueCat (compras de App Store / Google Play). Fuera del rate
+// limiter: RevenueCat reintenta y no debe chocar con el límite por IP.
+app.post(
+  "/api/billing/webhook",
+  require("./controllers/billingController").webhook
+);
+
 app.use("/api", apiLimiter);
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/devotionals", require("./routes/devotionalRoutes"));
@@ -37,6 +44,7 @@ app.use("/api/conversations", require("./routes/conversationRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/devices", require("./routes/deviceRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));
+app.use("/api/billing", require("./routes/billingRoutes"));
 
 // Textos legales públicos (la App Store pide sus URLs).
 const legal = (file) => (req, res) =>
