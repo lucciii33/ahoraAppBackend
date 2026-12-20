@@ -2,9 +2,10 @@ require("colors");
 const cron = require("node-cron");
 const { runReminderTick, MARGEN_MIN } = require("./reminders");
 const { DRIVER, pushConfigurado } = require("./push");
+const { runTrialTick } = require("./trialReminders");
 
-// El reloj del backend. Hoy solo tiene un inquilino: el barrido que manda los
-// recordatorios diarios.
+// El reloj del backend: el barrido de los recordatorios diarios y, en el mismo
+// pase, el aviso de fin de prueba gratis (services/trialReminders.js).
 //
 // El barrido corre cada pocos minutos y NO a la hora de nadie en concreto:
 // como cada persona tiene su hora y su zona, lo que hace es preguntar en cada
@@ -46,6 +47,13 @@ function startScheduler() {
         }
       } catch (err) {
         console.error(`⚠️  [AHORA] barrido de recordatorios falló: ${err.message}`.red);
+      }
+      // Mismo reloj: "mañana termina tu prueba gratis".
+      try {
+        const { enviados } = await runTrialTick();
+        if (enviados) console.log(`⏰  [AHORA] fin de prueba: ${enviados} aviso(s)`.green);
+      } catch (err) {
+        console.error(`⚠️  [AHORA] barrido de fin de prueba falló: ${err.message}`.red);
       }
     },
     // `noOverlap` evita que un barrido lento se pise con el siguiente.
