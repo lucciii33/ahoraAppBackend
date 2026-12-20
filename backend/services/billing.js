@@ -48,13 +48,13 @@ const PLANS = [
     },
     features: {
       es: [
-        "Todo lo de Gratis",
+        "Devocional del día y racha",
         "Biblioteca completa de devocionales",
         "Compañero sin límite diario",
         "Lorem ipsum sit amet",
       ],
       en: [
-        "Everything in Free",
+        "Daily devotional and streak",
         "Full devotional library",
         "Unlimited Companion",
         "Lorem ipsum sit amet",
@@ -96,9 +96,11 @@ const PLANS = [
 // Del más alto al más bajo: si alguien tiene dos activos, gana el mejor.
 const RANKING = ["pro", "basic"];
 
+// Solo los de pago: sin plan no hay "Gratis" para siempre, solo los días de
+// prueba de services/access.js.
 function publicPlans(locale) {
   const l = locale === "en" ? "en" : "es";
-  return PLANS.map((p) => ({
+  return PLANS.filter((p) => p.price > 0).map((p) => ({
     id: p.id,
     name: p.name[l],
     description: p.description[l],
@@ -137,6 +139,8 @@ function billingFrom(subscriber, now = new Date()) {
       store: sub.store || null,
       productId: ent.product_identifier || null,
       expiresAt: ent.expires_date ? new Date(ent.expires_date) : null,
+      // Si canceló, RevenueCat marca cuándo lo detectó: ya no se renovará.
+      willRenew: !sub.unsubscribe_detected_at,
     };
   }
   // Nada vigente: se queda en Gratis, recordando si alguna vez pagó.
@@ -147,6 +151,7 @@ function billingFrom(subscriber, now = new Date()) {
     store: null,
     productId: null,
     expiresAt: null,
+    willRenew: null,
   };
 }
 

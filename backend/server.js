@@ -8,6 +8,9 @@ const helmet = require("helmet");
 const connectDB = require("./config/db");
 const { errorHandler } = require("./middleware/errorMiddleware");
 const { apiLimiter } = require("./middleware/rateLimiters");
+const { protect } = require("./middleware/authMiddleware");
+// Sin plan y sin días gratis, el contenido responde 402 (ver services/access).
+const { requireAccess } = require("./services/access");
 
 const port = process.env.PORT || 5000;
 
@@ -38,9 +41,9 @@ app.post(
 
 app.use("/api", apiLimiter);
 app.use("/api/auth", require("./routes/authRoutes"));
-app.use("/api/devotionals", require("./routes/devotionalRoutes"));
-app.use("/api/daily", require("./routes/dailyRoutes"));
-app.use("/api/conversations", require("./routes/conversationRoutes"));
+app.use("/api/devotionals", protect, requireAccess, require("./routes/devotionalRoutes"));
+app.use("/api/daily", protect, requireAccess, require("./routes/dailyRoutes"));
+app.use("/api/conversations", protect, requireAccess, require("./routes/conversationRoutes"));
 app.use("/api/notifications", require("./routes/notificationRoutes"));
 app.use("/api/devices", require("./routes/deviceRoutes"));
 app.use("/api/admin", require("./routes/adminRoutes"));

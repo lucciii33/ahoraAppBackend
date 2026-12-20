@@ -72,6 +72,21 @@ const userSchema = mongoose.Schema(
       store: { type: String, default: null }, // app_store | play_store
       productId: { type: String, default: null },
       expiresAt: { type: Date, default: null },
+      // false si canceló la renovación (sigue con acceso hasta expiresAt).
+      willRenew: { type: Boolean, default: null },
+      // expiresAt de la prueba a la que ya se le mandó "mañana se cobra",
+      // para no repetir el aviso.
+      trialReminderFor: { type: Date, default: null },
+    },
+
+    // Acceso gratis sin suscripción: FREE_DAYS días DISTINTOS de abrir la app
+    // (no de calendario: quien se registra y vuelve a la semana no los pierde).
+    // Después, sin plan, la app queda bloqueada. Ver services/access.js.
+    access: {
+      daysUsed: { type: Number, default: 0 },
+      lastOpenDay: { type: String, default: null }, // YYYY-MM-DD local
+      // Cuándo vio el pop-up "Comienza gratis" (sale una sola vez).
+      introSeenAt: { type: Date, default: null },
     },
 
     // Racha / progreso agregado (se recalcula desde Progress).

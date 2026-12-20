@@ -8,6 +8,7 @@ const errorHandler = (err, req, res, next) => {
 
   res.status(statusCode).json({
     message: err.message,
+    ...(err.code && typeof err.code === "string" ? { code: err.code } : {}),
     stack: process.env.NODE_ENV === "production" ? null : err.stack,
   });
 };

@@ -3,6 +3,9 @@ const asyncHandler = require("express-async-handler");
 const User = require("../model/userModel");
 
 const protect = asyncHandler(async (req, res, next) => {
+  // Ya autenticado más arriba (p. ej. `protect` a nivel de router + en la
+  // ruta): no volver a leer el usuario de la base.
+  if (req.user) return next();
   let token;
 
   if (
