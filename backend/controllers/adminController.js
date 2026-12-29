@@ -12,6 +12,7 @@ const {
   MAX_ATTEMPTS,
 } = require("../services/otp");
 const { aDia, aDocumentos, normalizar } = require("../services/content");
+const { translateToEnglish } = require("../services/translator");
 
 // ─────────────────────────────────────────────────────────────────
 //  Login del panel
@@ -223,7 +224,59 @@ const createDay = asyncHandler(async (req, res) => {
   }
 });
 
+// @desc  Borrar un día. Los siguientes suben un número (el 11 pasa a ser el
+//        10…) para que el camino no tenga huecos: quien iba por un número
+//        mayor simplemente lee el siguiente día.
+// @route DELETE /api/admin/days/:n
+const deleteDay = asyncHandler(async (req, res) => {
+  const n = numeroValido(req, res);
+  const entry = await DailyEntry.findOne({ dayNumber: n });
+  if (!entry) {
+    res.status(404);
+    throw new Error(`El Día ${n} no existe.`);
+  }
+  if ((await DailyEntry.countDocuments()) <= 1) {
+    res.status(400);
+    throw new Error("No se puede borrar el único día del camino.");
+  }
+
+  const devotional = await devocionalDe(entry);
+  await DailyEntry.deleteOne({ _id: entry._id });
+  if (devotional) await Devotional.deleteOne({ _id: devotional._id });
+
+  // Renumerar de uno en uno y en orden: dayNumber es único, y así cada
+  // número de destino ya está libre cuando se usa.
+  const siguientes = await DailyEntry.find({ dayNumber: { $gt: n } })
+    .sort({ dayNumber: 1 })
+    .select("dayNumber");
+  for (const e of siguientes) {
+    const viejo = e.dayNumber;
+    await DailyEntry.updateOne({ _id: e._id }, { $set: { dayNumber: viejo - 1 } });
+    await Devotional.updateMany({ dayNumber: viejo }, { $set: { dayNumber: viejo - 1 } });
+  }
+
+  res.status(200).json({ ok: true, deleted: n, total: await DailyEntry.countDocuments() });
+});
+
+// @desc  Traducir al inglés un texto escrito en español (botón del panel).
+// @route POST /api/admin/translate   { text }
+const translate = asyncHandler(async (req, res) => {
+  const text = typeof req.body.text === "string" ? req.body.text : "";
+  if (!text.trim()) {
+    res.status(400);
+    throw new Error("No hay texto en español para traducir.");
+  }
+  try {
+    res.status(200).json({ text: await translateToEnglish(text) });
+  } catch (err) {
+    res.status(err.status || 502);
+    throw err;
+  }
+});
+
 module.exports = {
+  deleteDay,
+  translate,
   requestAdminCode,
   verifyAdminCode,
   adminMe,
